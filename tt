@@ -1,0 +1,110 @@
+config.py
+import os
+
+BOT_TOKEN = os.getenv("BOT_TOKEN")
+ADMIN_ID = int(os.getenv("ADMIN_ID"))
+
+database.py
+import json, os
+
+DB_FILE = "db.json"
+
+def load_db():
+    if not os.path.exists(DB_FILE):
+        return {"users": {}}
+    return json.load(open(DB_FILE))
+
+def save_db(data):
+    json.dump(data, open(DB_FILE, "w"), indent=2)
+
+payments/bkash.py
+def info():
+    return "📱 bKash\nNumber: 01300008888\nType: Personal"
+
+payments/nagad.py
+def info():
+    return "📱 Nagad\nNumber: 01XXXXXXXXX"
+
+payments/binance.py
+def info():
+    return "💰 USDT (TRC20)\nAddress: TXXXXXXzXXXXXX"
+
+admin.py
+from config import ADMIN_ID
+from database import load_db, save_db
+
+async def admin(update, context):
+    if update.effective_user.id != ADMIN_ID:
+        return await update.message.reply_text("❌ Access denied")
+
+    await update.message.reply_text(
+        "👑 Admin Panel\n\n"
+        "/addbalance user_id amount\n"
+        "/users"
+    )
+
+async def addbalance(update, context):
+    if update.effective_user.id != ADMIN_ID:
+        return
+
+    user_id = context.args[0]
+    amount = int(context.args[1])
+
+    db = load_db()
+    db["users"].setdefault(user_id, {"balance": 0})
+    db["users"][user_id]["balance"] += amount
+    save_db(db)
+
+    await update.message.reply_text("✅ Balance added")
+
+async def users(update, context):
+    if update.effective_user.id != ADMIN_ID:
+        return
+
+    db = load_db()
+    msg = "👥 Users:\n"
+    for u in db["users"]:
+        msg += f"{u} → {db['users'][u]['balance']}৳\n"
+    await update.message.reply_text(msg)
+
+bot.py
+from telegram.ext import ApplicationBuilder, CommandHandler
+from config import BOT_TOKEN
+from database import load_db, save_db
+from payments import bkash, nagad, binance
+from admin import admin, addbalance, users
+
+async def start(update, context):
+    await update.message.reply_text(
+        "🤖 Payment Bot\n\n"
+        "/deposit\n"
+        "/balance"
+    )
+
+async def deposit(update, context):
+    await update.message.reply_text(
+        "💳 Payment Methods:\n\n"
+        f"{bkash.info()}\n\n"
+        f"{nagad.info()}\n\n"
+        f"{binance.info()}"
+    )
+
+async def balance(update, context):
+    db = load_db()
+    uid = str(update.effective_user.id)
+    bal = db["users"].get(uid, {"balance": 0})["balance"]
+    await update.message.reply_text(f"💰 Balance: {bal}৳")
+
+app = ApplicationBuilder().token(BOT_TOKEN).build()
+app.add_handler(CommandHandler("start", start))
+app.add_handler(CommandHandler("deposit", deposit))
+app.add_handler(CommandHandler("balance", balance))
+app.add_handler(CommandHandler("admin", admin))
+app.add_handler(CommandHandler("addbalance", addbalance))
+app.add_handler(CommandHandler("users", users))
+
+print("Bot running...")
+app.run_polling()
+
+requirements.txt
+python-telegram-bot==20.7
